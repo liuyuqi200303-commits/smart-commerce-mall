@@ -16,6 +16,26 @@
 2. 使用 Node.js 22.12 或更高的 22.x 版本。分别在两个前端目录执行 `npm ci`。在 `storefront` 执行 `npm run dev:h5`，在 `admin-web` 执行 `npm run dev -- --port 5174`。前端默认连接本机 8201 端口的网关，部署到其他环境时用对应的 Vite 环境变量覆盖地址。
 3. 在 `mall-portal` 进程环境中设置 `MALL_SHOPPING_AGENT_ENABLED=true` 和 `OPENAI_API_KEY`，重启用户端服务。消费者登录后，从商城首页进入「智能导购」。接口调用示例见 [智能导购配置](backend/README.md#智能导购)。
 
+### 本机开发依赖
+
+已有服务占用相同端口时可直接复用。在新环境中，从仓库根目录运行以下命令启动 Redis、Nacos 和带 IK 中文分词的 Elasticsearch。需要支持 ADD 校验和的 Docker BuildKit。
+
+```sh
+docker compose -f backend/document/docker/compose.local.yaml up -d --build
+```
+
+单独准备 MySQL、RabbitMQ 和 MongoDB。导入商城基础库后执行秒杀表迁移，在 RabbitMQ 创建 /mall 虚拟主机并授予应用账号访问权限。核对 backend/config 下各服务的开发连接参数，将各份 *-dev.yaml 以原文件名作为 Data ID 发布至 Nacos 的 public 命名空间、DEFAULT_GROUP 分组。启动后端后向 http://127.0.0.1:8081/esProduct/importAll 发送 POST 请求导入商品。
+
+启动 mall-portal 前设置以下环境变量。密钥仅在本机进程或 IDE 运行配置中提供。
+
+| 变量 | 本地开发值 |
+| --- | --- |
+| MALL_FLASH_SALE_ENABLED | true，完成迁移后开启 |
+| MALL_SHOPPING_AGENT_ENABLED | true |
+| MALL_SHOPPING_AGENT_BASE_URL | 百炼业务空间的兼容模式地址，以 /compatible-mode 结尾，客户端自动追加 /v1/chat/completions |
+| MALL_SHOPPING_AGENT_MODEL | qwen4-max，需在该空间开通 |
+| MALL_SHOPPING_AGENT_API_KEY | 该业务空间的 API Key，也可使用 OPENAI_API_KEY |
+
 ## 限时秒杀
 
 1. 在后端 MySQL 库执行 [秒杀表迁移](backend/document/sql/flash-sale.sql)，在消费者后端设置 `MALL_FLASH_SALE_ENABLED=true`，启动 Redis 和 RabbitMQ。
