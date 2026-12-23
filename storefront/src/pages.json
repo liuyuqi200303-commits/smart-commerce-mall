@@ -44,6 +44,12 @@
       }
     },
     {
+      "path": "pages/flash-sale/index",
+      "style": {
+        "navigationBarTitleText": "限时秒杀"
+      }
+    },
+    {
       "path": "pages/shopping-agent/index",
       "style": {
         "navigationBarTitleText": "智能导购"

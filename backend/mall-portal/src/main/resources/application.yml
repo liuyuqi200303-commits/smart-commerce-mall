@@ -1,6 +1,8 @@
 server:
   port: 8085
 mall:
+  flash-sale:
+    enabled: ${MALL_FLASH_SALE_ENABLED:false}
   shopping-agent:
     enabled: ${MALL_SHOPPING_AGENT_ENABLED:false}
     base-url: ${MALL_SHOPPING_AGENT_BASE_URL:https://api.openai.com}

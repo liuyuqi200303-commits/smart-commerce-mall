@@ -22,6 +22,8 @@ import java.util.List;
  */
 @Service
 public class HomeServiceImpl implements HomeService {
+    @org.springframework.beans.factory.annotation.Value("${mall.flash-sale.enabled:false}")
+    private boolean flashSaleEnabled;
     @Autowired
     private SmsHomeAdvertiseMapper advertiseMapper;
     @Autowired
@@ -119,6 +121,9 @@ public class HomeServiceImpl implements HomeService {
                 }
                 //获取秒杀商品
                 List<FlashPromotionProduct> flashProductList = homeDao.getFlashProductList(flashPromotion.getId(), flashPromotionSession.getId());
+                if (!flashSaleEnabled) {
+                    flashProductList.forEach(product -> product.setFlashRelationId(null));
+                }
                 homeFlashPromotion.setProductList(flashProductList);
             }
         }

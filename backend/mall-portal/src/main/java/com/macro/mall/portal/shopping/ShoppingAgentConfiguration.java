@@ -1,6 +1,7 @@
 package com.macro.mall.portal.shopping;
 
 import java.time.Duration;
+import java.util.Map;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
@@ -20,7 +21,8 @@ class ShoppingAgentConfiguration {
     ChatClient shoppingChatClient(
             @Value("${mall.shopping-agent.api-key:${OPENAI_API_KEY:}}") String apiKey,
             @Value("${mall.shopping-agent.base-url:https://api.openai.com}") String baseUrl,
-            @Value("${mall.shopping-agent.model:gpt-4o-mini}") String model) {
+            @Value("${mall.shopping-agent.model:gpt-4o-mini}") String model,
+            @Value("${mall.shopping-agent.enable-thinking:#{null}}") Boolean enableThinking) {
         if (apiKey.isBlank()) {
             throw new IllegalStateException("Shopping Agent requires OPENAI_API_KEY or mall.shopping-agent.api-key");
         }
@@ -32,9 +34,13 @@ class ShoppingAgentConfiguration {
                 .baseUrl(baseUrl)
                 .restClientBuilder(RestClient.builder().requestFactory(requestFactory))
                 .build();
+        OpenAiChatOptions.Builder options = OpenAiChatOptions.builder().model(model);
+        if (enableThinking != null) {
+            options.extraBody(Map.of("enable_thinking", enableThinking));
+        }
         OpenAiChatModel chatModel = OpenAiChatModel.builder()
                 .openAiApi(api)
-                .defaultOptions(OpenAiChatOptions.builder().model(model).build())
+                .defaultOptions(options.build())
                 .retryTemplate(RetryTemplate.builder().maxAttempts(1).build())
                 .build();
         return ChatClient.builder(chatModel).build();
