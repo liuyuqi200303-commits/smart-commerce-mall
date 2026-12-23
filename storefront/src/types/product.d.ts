@@ -67,6 +67,7 @@ export type PmsProduct = {
   /** 更新时间 */
   updateTime: string
   /** 秒杀价格 */
+  flashRelationId?: number
   flashPromotionPrice?: number
   /** 秒杀数量 */
   flashPromotionCount?: number

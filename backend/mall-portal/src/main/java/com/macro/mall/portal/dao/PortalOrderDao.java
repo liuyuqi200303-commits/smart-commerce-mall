@@ -3,6 +3,7 @@ package com.macro.mall.portal.dao;
 import com.macro.mall.model.OmsOrderItem;
 import com.macro.mall.portal.domain.OmsOrderDetail;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 
@@ -17,8 +18,15 @@ public interface PortalOrderDao {
     OmsOrderDetail getDetail(@Param("orderId") Long orderId);
 
     /**
-     * 修改 pms_sku_stock表的锁定库存及真实库存
+     * 库存充足时原子增加 SKU 锁定库存
      */
+    @Update("""
+            UPDATE pms_sku_stock SET lock_stock = COALESCE(lock_stock, 0) + #{quantity}
+            WHERE id = #{skuId} AND stock - COALESCE(lock_stock, 0) >= #{quantity}
+            """)
+    int reserveSkuStock(@Param("skuId") long skuId, @Param("quantity") int quantity);
+
+    /** 扣减已支付订单的实际库存和锁定库存。 */
     int updateSkuStock(@Param("itemList") List<OmsOrderItem> orderItemList);
 
     /**

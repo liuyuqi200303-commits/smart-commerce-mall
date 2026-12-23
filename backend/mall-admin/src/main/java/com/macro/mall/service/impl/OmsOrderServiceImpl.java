@@ -4,6 +4,7 @@ import com.github.pagehelper.PageHelper;
 import com.macro.mall.dao.OmsOrderDao;
 import com.macro.mall.dao.OmsOrderOperateHistoryDao;
 import com.macro.mall.dto.*;
+import com.macro.mall.flash.FlashOrderCancellation;
 import com.macro.mall.mapper.OmsOrderMapper;
 import com.macro.mall.mapper.OmsOrderOperateHistoryMapper;
 import com.macro.mall.model.OmsOrder;
@@ -25,6 +26,8 @@ import java.util.stream.Collectors;
 public class OmsOrderServiceImpl implements OmsOrderService {
     @Autowired
     private OmsOrderMapper orderMapper;
+    @Autowired
+    private FlashOrderCancellation flashCancellation;
     @Autowired
     private OmsOrderDao orderDao;
     @Autowired
@@ -58,13 +61,25 @@ public class OmsOrderServiceImpl implements OmsOrderService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public int close(List<Long> ids, String note) {
-        OmsOrder record = new OmsOrder();
-        record.setStatus(4);
-        OmsOrderExample example = new OmsOrderExample();
-        example.createCriteria().andDeleteStatusEqualTo(0).andIdIn(ids);
-        int count = orderMapper.updateByExampleSelective(record, example);
-        List<OmsOrderOperateHistory> historyList = ids.stream().map(orderId -> {
+        if (ids.isEmpty()) return 0;
+        OmsOrderExample requested = new OmsOrderExample();
+        requested.createCriteria().andDeleteStatusEqualTo(0).andIdIn(ids);
+        List<Long> closed = new java.util.ArrayList<>();
+        for (OmsOrder order : orderMapper.selectByExample(requested)) {
+            if (Integer.valueOf(1).equals(order.getOrderType())) {
+                if (flashCancellation.close(order.getId())) closed.add(order.getId());
+            } else {
+                OmsOrder record = new OmsOrder();
+                record.setStatus(4);
+                OmsOrderExample sameOrder = new OmsOrderExample();
+                sameOrder.createCriteria().andDeleteStatusEqualTo(0).andIdEqualTo(order.getId());
+                if (orderMapper.updateByExampleSelective(record, sameOrder) == 1) closed.add(order.getId());
+            }
+        }
+        if (closed.isEmpty()) return 0;
+        List<OmsOrderOperateHistory> historyList = closed.stream().map(orderId -> {
             OmsOrderOperateHistory history = new OmsOrderOperateHistory();
             history.setOrderId(orderId);
             history.setCreateTime(new Date());
@@ -74,15 +89,19 @@ public class OmsOrderServiceImpl implements OmsOrderService {
             return history;
         }).collect(Collectors.toList());
         orderOperateHistoryDao.insertList(historyList);
-        return count;
+        return closed.size();
     }
 
     @Override
     public int delete(List<Long> ids) {
+        if (ids.isEmpty()) return 0;
         OmsOrder record = new OmsOrder();
         record.setDeleteStatus(1);
         OmsOrderExample example = new OmsOrderExample();
-        example.createCriteria().andDeleteStatusEqualTo(0).andIdIn(ids);
+        example.createCriteria().andDeleteStatusEqualTo(0).andIdIn(ids).andOrderTypeNotEqualTo(1);
+        example.or().andDeleteStatusEqualTo(0).andIdIn(ids).andOrderTypeIsNull();
+        example.or().andDeleteStatusEqualTo(0).andIdIn(ids).andOrderTypeEqualTo(1)
+                .andStatusIn(List.of(3, 4));
         return orderMapper.updateByExampleSelective(record, example);
     }
 

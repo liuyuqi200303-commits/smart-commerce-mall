@@ -104,7 +104,7 @@
         v-for="(item, index) in homeFlashPromotion.productList"
         :key="index"
         class="guess-item"
-        @click="handleNavToDetailPage(item)"
+        @click="handleNavToFlashSale(item)"
       >
         <view class="image-wrapper">
           <image :src="item.pic" mode="aspectFill"></image>
@@ -369,6 +369,17 @@ const handleSwiperChange = (e: any) => {
 // 跳转到商品详情页
 const handleNavToShoppingAgent = () => {
   uni.navigateTo({ url: '/pages/shopping-agent/index' })
+}
+
+const handleNavToFlashSale = (item: PmsProduct) => {
+  if (!item.flashRelationId) {
+    handleNavToDetailPage(item)
+    return
+  }
+  uni.navigateTo({
+    url: '/pages/flash-sale/index?relationId=' + item.flashRelationId
+      + '&productId=' + item.id + '&price=' + encodeURIComponent(item.flashPromotionPrice ?? ''),
+  })
 }
 
 const handleNavToDetailPage = (item: PmsProduct) => {
