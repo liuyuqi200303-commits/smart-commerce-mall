@@ -188,3 +188,11 @@ mall
 [Apache License 2.0](https://github.com/macrozheng/mall-swarm/blob/master/LICENSE)
 
 Copyright (c) 2018-2026 macrozheng
+
+## 导购试算、确认与评测
+
+quoteSku 按单个 SKU 和数量计算促销与一张已领可用券的优惠，不含运费、积分及其他购物车商品。明确提出加购后，页面显示待确认卡片。只有点击确认才会请求 POST /mall-portal/shopping-agent/cart/confirm/{token}。令牌绑定登录会员，5 分钟有效，确认时一次性消费并复核价格和库存。失效或失败后请先检查购物车，再重新询价。
+
+chat 返回 traceId、steps 和 proposals。按 traceId 检索 mall-portal 日志可查看总耗时与各工具的顺序、耗时和执行状态。工具成功仅表示执行无异常。
+
+在本机网关和模型服务运行时，设置 MALL_EVAL_TOKEN 为测试会员令牌（不含 Bearer），MALL_EVAL_SKU 为有库存的 SKU 编号，从仓库根目录执行 python backend/document/evaluate_agent.py。需要有万元以内的手机测试商品。三条用例会消耗模型额度，使用独立空历史，不确认加购。失败时退出码为 1。

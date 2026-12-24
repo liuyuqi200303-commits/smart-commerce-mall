@@ -15,6 +15,17 @@ public class ShoppingDecisionTools {
     private final PmsSkuStockMapper skus;
     private final UmsMemberCouponService coupons;
 
+    private final CartProposalService pricing;
+    private final java.util.List<CartProposalService.Quote> pending;
+
+    @Tool(description = "Calculate a standalone SKU price with promotion and best owned eligible coupon. Set requestCart only for explicit add-to-cart intent. Never executes a cart write.")
+    public CartProposalService.Quote quoteSku(long skuId, int quantity, boolean requestCart) {
+        catalog.countCall();
+        var quote = pricing.quote(skuId, quantity);
+        if (requestCart && quote != null && !pending.contains(quote)) pending.add(quote);
+        return quote;
+    }
+
     @Tool(description = "Compare current summaries and listed prices of two to four mall product IDs.")
     public List<ShoppingCatalogTools.Product> compareProducts(List<Long> productIds) {
         catalog.countCall();

@@ -11,8 +11,23 @@ type Product = {
   imageUrl?: string
 }
 
-type Reply = { answer: string; products: Product[] }
-type Turn = { message: string; reply: string; products: Product[] }
+type Proposal = {
+  token: string
+  quote: {
+    name: string
+    specs?: string
+    skuId: number
+    quantity: number
+    subtotal: number
+    promotion: number
+    discount: number
+    payable: number
+    coupon?: string
+  }
+  state?: 'sending' | 'done' | 'cancelled' | 'failed'
+}
+type Reply = { answer: string; products: Product[]; proposals?: Proposal[] }
+type Turn = { message: string; reply: string; products: Product[]; proposals?: Proposal[] }
 
 const message = ref('')
 const turns = ref<Turn[]>([])
@@ -48,12 +63,35 @@ async function send() {
       data: { message: question },
     })
     if (generation !== accountGeneration) return
-    turns.value.push({ message: question, reply: data.answer, products: data.products })
+    turns.value.push({ message: question, reply: data.answer, products: data.products, proposals: data.proposals })
     if (message.value.trim() === question) message.value = ''
   } catch {
     // The shared request handler shows the error. Keep the question for retry.
   } finally {
     sending.value = false
+  }
+}
+
+function specifications(raw?: string) {
+  if (!raw) return ''
+  try {
+    return JSON.parse(raw).map((pair: { value: string }) => pair.value).join(' / ')
+  } catch {
+    return raw
+  }
+}
+
+async function confirmCart(proposal: Proposal) {
+  if (proposal.state || accountToken !== uni.getStorageSync('token')) return
+  proposal.state = 'sending'
+  try {
+    const { data } = await http<boolean>({
+      url: '/shopping-agent/cart/confirm/' + proposal.token,
+      method: 'POST',
+    })
+    proposal.state = data === true ? 'done' : 'failed'
+  } catch {
+    proposal.state = 'failed'
   }
 }
 
@@ -70,6 +108,24 @@ function openProduct(id: Product['id']) {
     <view v-for="(turn, index) in turns" :key="index" class="turn">
       <text class="question">{{ turn.message }}</text>
       <text class="answer">{{ turn.reply }}</text>
+      <view v-for="proposal in turn.proposals" :key="proposal.token" class="proposal">
+        <text>{{ proposal.quote.name }} × {{ proposal.quote.quantity }}</text>
+        <text>规格 {{ specifications(proposal.quote.specs) || proposal.quote.skuId }}</text>
+        <text>小计 ¥{{ proposal.quote.subtotal }} · 促销减 ¥{{ proposal.quote.promotion }}</text>
+        <text v-if="proposal.quote.discount">{{ proposal.quote.coupon }} 减 ¥{{ proposal.quote.discount }}</text>
+        <text class="price">单独结算预估 ¥{{ proposal.quote.payable }}，不含运费及积分</text>
+        <template v-if="!proposal.state">
+          <text>请在 5 分钟内确认，实际金额以结算页为准</text>
+          <view>
+            <button size="mini" @click="proposal.state = 'cancelled'">取消</button>
+            <button size="mini" type="primary" @click="confirmCart(proposal)">确认加入购物车</button>
+          </view>
+        </template>
+        <text v-else-if="proposal.state === 'done'">已加入购物车</text>
+        <text v-else-if="proposal.state === 'cancelled'">已取消</text>
+        <text v-else-if="proposal.state === 'failed'">未确认成功，请检查购物车后重新询价</text>
+        <text v-else>正在确认…</text>
+      </view>
       <view
         v-for="product in turn.products"
         :key="product.id"
@@ -107,6 +163,18 @@ function openProduct(id: Product['id']) {
 </template>
 
 <style scoped>
+.proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  margin: 20rpx 0;
+  padding: 24rpx;
+  background: #fff;
+  border-radius: 18rpx;
+  font-size: 26rpx;
+}
+.proposal button { margin-right: 12rpx; }
+
 .shopping-agent { min-height: 100vh; padding: 28rpx; background: #f6f6f7; }
 .intro, .answer, .question, .product, .composer { border-radius: 16rpx; padding: 22rpx; }
 .intro, .answer, .product, .composer { background: #fff; }
