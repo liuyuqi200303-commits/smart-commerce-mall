@@ -20,6 +20,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class ShoppingCatalogTools {
     private final ShoppingSearchClient searchClient;
     private final PmsProductMapper productMapper;
+    private int calls;
+
+    synchronized void countCall() {
+        if (++calls > 8) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "查询次数过多，请缩小查询范围");
+        }
+    }
+
     private List<Product> products = List.of();
 
     ShoppingCatalogTools(ShoppingSearchClient searchClient, PmsProductMapper productMapper) {
@@ -32,6 +40,7 @@ public class ShoppingCatalogTools {
             @ToolParam(description = "Short product name or category keywords") String keyword,
             @ToolParam(required = false, description = "Maximum advertised price in CNY, inclusive") BigDecimal maxPrice,
             @ToolParam(required = false, description = "Required brand name if specified by the customer") String brand) {
+        countCall();
         if (keyword == null || keyword.isBlank() || keyword.length() > 100
                 || (maxPrice != null && maxPrice.signum() < 0) || (brand != null && brand.length() > 60)) {
             throw new IllegalArgumentException("Invalid catalog search parameters");
@@ -76,6 +85,11 @@ public class ShoppingCatalogTools {
 
     @Tool(description = "Read the current public product summary for a known mall product ID.")
     public Product getProduct(@ToolParam(description = "Mall product ID") Long productId) {
+        countCall();
+        return lookup(productId);
+    }
+
+    Product lookup(Long productId) {
         PmsProduct product = productId == null ? null : productMapper.selectByPrimaryKey(productId);
         if (product == null || !Integer.valueOf(0).equals(product.getDeleteStatus())
                 || !Integer.valueOf(1).equals(product.getPublishStatus()) || product.getPrice() == null) {

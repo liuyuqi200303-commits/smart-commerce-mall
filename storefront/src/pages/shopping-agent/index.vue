@@ -40,17 +40,12 @@ async function send() {
 
   const generation = accountGeneration
   sending.value = true
-  const history = turns.value.slice(-6).map(({ message, reply }) => ({
-    message,
-    reply: reply.slice(0, 2000),
-  }))
-
   try {
     const { data } = await http<Reply>({
       url: '/shopping-agent/chat',
       method: 'POST',
       timeout: 90000,
-      data: { message: question, history },
+      data: { message: question },
     })
     if (generation !== accountGeneration) return
     turns.value.push({ message: question, reply: data.answer, products: data.products })

@@ -1,0 +1,51 @@
+package com.macro.mall.portal.shopping;
+
+import com.macro.mall.mapper.PmsSkuStockMapper;
+import com.macro.mall.model.PmsSkuStockExample;
+import com.macro.mall.portal.service.UmsMemberCouponService;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import org.springframework.ai.tool.annotation.Tool;
+
+@RequiredArgsConstructor
+public class ShoppingDecisionTools {
+    private final ShoppingCatalogTools catalog;
+    private final PmsSkuStockMapper skus;
+    private final UmsMemberCouponService coupons;
+
+    @Tool(description = "Compare current summaries and listed prices of two to four mall product IDs.")
+    public List<ShoppingCatalogTools.Product> compareProducts(List<Long> productIds) {
+        catalog.countCall();
+        if (productIds == null || productIds.size() < 2 || productIds.size() > 4) {
+            return List.of();
+        }
+        return productIds.stream().distinct().map(catalog::lookup).filter(Objects::nonNull).toList();
+    }
+
+    @Tool(description = "Check available inventory by variant for a published mall product ID.")
+    public List<Variant> checkStock(Long productId) {
+        catalog.countCall();
+        if (catalog.lookup(productId) == null) return List.of();
+        PmsSkuStockExample example = new PmsSkuStockExample();
+        example.createCriteria().andProductIdEqualTo(productId);
+        return skus.selectByExample(example).stream().limit(20)
+                .map(sku -> new Variant(sku.getId(), sku.getSpData(), sku.getPrice(),
+                        Math.max(0, Objects.requireNonNullElse(sku.getStock(), 0)
+                                - Objects.requireNonNullElse(sku.getLockStock(), 0))))
+                .toList();
+    }
+
+    @Tool(description = "List related campaign coupons for a product ID. Ownership and checkout eligibility are unknown.")
+    public List<Offer> findProductCoupons(Long productId) {
+        catalog.countCall();
+        if (catalog.lookup(productId) == null) return List.of();
+        return coupons.listByProduct(productId).stream().limit(10)
+                .map(coupon -> new Offer(coupon.getName(), coupon.getMinPoint(), coupon.getAmount()))
+                .toList();
+    }
+
+    public record Variant(Long skuId, String specifications, BigDecimal price, int available) {}
+    public record Offer(String name, BigDecimal minimumSpend, BigDecimal discount) {}
+}

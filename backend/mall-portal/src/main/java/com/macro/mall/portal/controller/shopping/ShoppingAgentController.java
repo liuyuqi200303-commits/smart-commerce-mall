@@ -21,6 +21,6 @@ public class ShoppingAgentController {
     @PostMapping("/chat")
     public CommonResult<ShoppingAgentService.Reply> chat(@Valid @RequestBody ShoppingAgentService.Request request) {
         StpMemberUtil.checkLogin();
-        return CommonResult.success(shoppingAgentService.chat(request));
+        return CommonResult.success(shoppingAgentService.chat(request, StpMemberUtil.getLoginIdAsLong()));
     }
 }
