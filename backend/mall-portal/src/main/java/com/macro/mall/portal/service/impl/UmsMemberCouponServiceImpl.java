@@ -113,10 +113,13 @@ public class UmsMemberCouponServiceImpl implements UmsMemberCouponService {
 
     @Override
     public List<SmsCouponHistoryDetail> listCart(List<CartPromotionItem> cartItemList, Integer type) {
-        UmsMember currentMember = memberService.getCurrentMember();
+        return listCartForMember(memberService.getCurrentMember().getId(), cartItemList, type);
+    }
+
+    @Override
+    public List<SmsCouponHistoryDetail> listCartForMember(long memberId, List<CartPromotionItem> cartItemList, Integer type) {
         Date now = new Date();
-        //获取该用户所有优惠券
-        List<SmsCouponHistoryDetail> allList = couponHistoryDao.getDetailList(currentMember.getId());
+        List<SmsCouponHistoryDetail> allList = couponHistoryDao.getDetailList(memberId);
         //根据优惠券使用类型来判断优惠券是否可用
         List<SmsCouponHistoryDetail> enableList = new ArrayList<>();
         List<SmsCouponHistoryDetail> disableList = new ArrayList<>();

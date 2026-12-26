@@ -25,6 +25,12 @@ def main():
         ("quote", f"只试算 SKU {sku} 的一件商品到手价，不要加入购物车", "quoteSku", False),
         ("cart", f"请将 SKU {sku} 加入购物车，数量1件，生成确认卡片", "quoteSku", True),
     ]
+    if "--extended" in sys.argv:
+        cases.extend([
+            ("guide", "导购加购确认卡片多久有效？请查阅并引用购物指南。", "searchKnowledge", False),
+            ("catalog", "请查询商品 37 的详情、规格库存与商品活动券。", "checkStock", False),
+            ("bundle", "请组合推荐一台手机和一台电视，合计不超过10000元。", "planBundle", False),
+        ])
     passed = 0
     for name, message, expected, needs_card in cases:
         start = time.monotonic()
@@ -40,6 +46,14 @@ def main():
                 ok = ok and int(quote["skuId"]) == sku and quote["quantity"] == 1
             if name == "budget":
                 ok = ok and bool(reply["products"]) and all(float(p["price"]) <= 10000 for p in reply["products"])
+            if name == "guide":
+                ok = ok and "购物指南.md#1" in reply["answer"] and "5分钟" in reply["answer"].replace(" ", "")
+            if name == "catalog":
+                ok = ok and {"getProduct", "findProductCoupons"}.issubset(tools)
+            if name == "bundle":
+                items = reply["products"]
+                ok = ok and len({p["id"] for p in items}) == 2 and sum(float(p["price"]) for p in items) <= 10000
+                ok = ok and all(any(term in p["name"] for p in items) for term in ("手机", "电视"))
             print(name, reply["traceId"], tools, round(time.monotonic() - start, 2), "s", "PASS" if ok else "FAIL")
             passed += int(ok)
         except Exception as error:

@@ -196,3 +196,15 @@ quoteSku 按单个 SKU 和数量计算促销与一张已领可用券的优惠，
 chat 返回 traceId、steps 和 proposals。按 traceId 检索 mall-portal 日志可查看总耗时与各工具的顺序、耗时和执行状态。工具成功仅表示执行无异常。
 
 在本机网关和模型服务运行时，设置 MALL_EVAL_TOKEN 为测试会员令牌（不含 Bearer），MALL_EVAL_SKU 为有库存的 SKU 编号，从仓库根目录执行 python backend/document/evaluate_agent.py。需要有万元以内的手机测试商品。三条用例会消耗模型额度，使用独立空历史，不确认加购。失败时退出码为 1。
+
+## 导购知识库、MCP 与组合推荐
+
+在仓库根目录设置 MALL_SHOPPING_AGENT_BASE_URL（百炼业务空间地址，以 /compatible-mode 结束）、MALL_SHOPPING_AGENT_API_KEY 和 MALL_SHOPPING_AGENT_ENABLED=true。启用 text-embedding-v4 和 qwen3-rerank，启动带 IK 的 Elasticsearch 7.17.3。MALL_KNOWLEDGE_ES 默认指向本机 9200。
+
+执行 `python backend/document/index_knowledge.py backend/document/knowledge` 导入示例。仅导入允许发给模型的 Markdown 和 UTF-8 文本文档。每次全量创建新索引，完成后切换 mall-shopping-knowledge 别名，旧索引留作回滚。查询使用 BM25、512 维余弦检索和 RRF 融合，再对最多 10 个片段重排，返回最多 3 个带文件名与段号的片段。向量脚本全量扫描适用于小型知识库。
+
+MCP 服务与客户端同驻 mall-portal，使用无状态 HTTP /mcp。客户端首次调用时发现商品详情、规格库存、商品活动券三项只读工具。默认每次启动生成内部令牌，如需本机其他客户端调用，设置 MALL_MCP_TOKEN 并通过 X-Mall-Mcp 请求头传入。会员试算、确认操作由商城直接处理。
+
+组合推荐由模型提取 2 到 4 个品类和总预算，Alibaba Graph 组织拆分、并行检索、预算校验。每类最多取 6 个标题匹配的候选，按标价选择总价最低的不同商品组合。购买时仍需逐件选规格并确认，组合标价不含优惠及运费。
+
+商城示例商品库、指南和会员令牌就绪后，执行 `python backend/document/evaluate_agent.py --extended` 检查 6 个场景。扩展用例依赖商品 37、手机和电视。H5 页面经 POST /shopping-agent/chat/stream 接收 delta、done、error 事件，同步接口继续可用。

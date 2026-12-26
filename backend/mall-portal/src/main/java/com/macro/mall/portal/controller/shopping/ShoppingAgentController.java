@@ -4,6 +4,8 @@ import com.macro.mall.common.api.CommonResult;
 import com.macro.mall.portal.shopping.ShoppingAgentService;
 import com.macro.mall.portal.shopping.CartProposalService;
 import java.util.UUID;
+import org.springframework.http.codec.ServerSentEvent;
+import reactor.core.publisher.Flux;
 import org.springframework.web.bind.annotation.PathVariable;
 import com.macro.mall.portal.util.StpMemberUtil;
 import jakarta.validation.Valid;
@@ -28,6 +30,11 @@ public class ShoppingAgentController {
         StpMemberUtil.checkLogin();
         proposals.confirm(StpMemberUtil.getLoginIdAsLong(), token);
         return CommonResult.success(true);
+    }
+
+    @PostMapping(value = "/chat/stream", produces = "text/event-stream")
+    public Flux<ServerSentEvent<Object>> stream(@Valid @RequestBody ShoppingAgentService.Request request) {
+        return shoppingAgentService.stream(request, StpMemberUtil.getLoginIdAsLong());
     }
 
     @PostMapping("/chat")

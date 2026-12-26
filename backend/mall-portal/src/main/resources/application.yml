@@ -8,6 +8,12 @@ mall:
     base-url: ${MALL_SHOPPING_AGENT_BASE_URL:https://api.openai.com}
     model: ${MALL_SHOPPING_AGENT_MODEL:gpt-4o-mini}
 spring:
+  ai:
+    mcp:
+      server:
+        enabled: ${MALL_SHOPPING_AGENT_ENABLED:false}
+        protocol: STATELESS
+        name: mall-catalog
   application:
     name: mall-portal
   profiles:

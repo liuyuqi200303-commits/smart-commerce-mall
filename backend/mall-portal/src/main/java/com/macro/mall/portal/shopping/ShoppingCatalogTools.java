@@ -98,6 +98,10 @@ public class ShoppingCatalogTools {
         return Product.from(product);
     }
 
+    void showBundle(List<Product> items) {
+        products = List.copyOf(items);
+    }
+
     List<Product> products() {
         return products;
     }

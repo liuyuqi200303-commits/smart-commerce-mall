@@ -51,7 +51,7 @@ class ShoppingCheckoutTest {
         line.setPrice(sku.getPrice());
         line.setReduceAmount(BigDecimal.TEN);
         when(promotions.calcCartPromotion(anyList())).thenReturn(List.of(line));
-        when(coupons.listCart(anyList(), eq(1))).thenReturn(List.of(coupon(5), coupon(20)));
+        when(coupons.listCartForMember(eq(7L), anyList(), eq(1))).thenReturn(List.of(coupon(5), coupon(20)));
     }
 
     private SmsCouponHistoryDetail coupon(int amount) {
@@ -64,15 +64,15 @@ class ShoppingCheckoutTest {
 
     @Test
     void quoteUsesBestCouponOnceAndRejectsLockedStock() {
-        assertEquals(BigDecimal.valueOf(160), service.quote(2, 2).payable());
-        assertNull(service.quote(2, 4));
-        assertNull(service.quote(2, 0));
+        assertEquals(BigDecimal.valueOf(160), service.quote(7, 2, 2).payable());
+        assertNull(service.quote(7, 2, 4));
+        assertNull(service.quote(7, 2, 0));
         verifyNoInteractions(cart);
     }
 
     @Test
     void confirmationIsMemberScopedAndSingleUse() {
-        var token = UUID.fromString(service.prepare(7, service.quote(2, 2)).token());
+        var token = UUID.fromString(service.prepare(7, service.quote(7, 2, 2)).token());
         assertThrows(ResponseStatusException.class, () -> service.confirm(8, token));
         when(cart.add(any())).thenReturn(1);
         service.confirm(7, token);
@@ -82,7 +82,7 @@ class ShoppingCheckoutTest {
 
     @Test
     void changedPriceRequiresNewConsent() {
-        var token = UUID.fromString(service.prepare(7, service.quote(2, 1)).token());
+        var token = UUID.fromString(service.prepare(7, service.quote(7, 2, 1)).token());
         line.setPrice(BigDecimal.valueOf(120));
         assertThrows(ResponseStatusException.class, () -> service.confirm(7, token));
         verifyNoInteractions(cart);
@@ -91,7 +91,7 @@ class ShoppingCheckoutTest {
     @Test
     void toolTraceAndProposalRequireExplicitIntent() {
         var pending = new ArrayList<CartProposalService.Quote>();
-        var tools = new ShoppingDecisionTools(new ShoppingCatalogTools(null, null), null, null, service, pending);
+        var tools = new ShoppingDecisionTools(new ShoppingCatalogTools(null, null), null, null, service, 7, pending);
         var quote = Arrays.stream(ToolCallbacks.from(tools))
                 .filter(tool -> tool.getToolDefinition().name().equals("quoteSku")).findFirst().orElseThrow();
         var steps = new ArrayList<ShoppingAgentService.Step>();

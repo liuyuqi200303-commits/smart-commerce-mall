@@ -40,12 +40,12 @@ public class CartProposalService {
     public record Proposal(String token, Quote quote) {}
     private record Preview(Quote quote, OmsCartItem item, int available) {}
 
-    Quote quote(long skuId, int quantity) {
-        Preview preview = calculate(skuId, quantity);
+    Quote quote(long member, long skuId, int quantity) {
+        Preview preview = calculate(member, skuId, quantity);
         return preview == null ? null : preview.quote();
     }
 
-    private Preview calculate(long skuId, int quantity) {
+    private Preview calculate(long member, long skuId, int quantity) {
         if (skuId <= 0 || quantity < 1 || quantity > 99) return null;
         var sku = skus.selectByPrimaryKey(skuId);
         if (sku == null || sku.getStock() == null || sku.getPrice() == null) return null;
@@ -73,7 +73,7 @@ public class CartProposalService {
         BigDecimal subtotal = line.getPrice().multiply(BigDecimal.valueOf(quantity));
         BigDecimal reduction = line.getReduceAmount().multiply(BigDecimal.valueOf(quantity));
         BigDecimal net = subtotal.subtract(reduction).max(BigDecimal.ZERO);
-        var best = coupons.listCart(lines, 1).stream().map(entry -> entry.getCoupon())
+        var best = coupons.listCartForMember(member, lines, 1).stream().map(entry -> entry.getCoupon())
                 .filter(coupon -> coupon.getAmount() != null && coupon.getAmount().signum() > 0)
                 .max(Comparator.comparing(SmsCoupon::getAmount)).orElse(null);
         BigDecimal discount = best == null ? BigDecimal.ZERO : best.getAmount().min(net);
@@ -110,7 +110,7 @@ public class CartProposalService {
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
-        Preview current = calculate(original.skuId(), original.quantity());
+        Preview current = calculate(member, original.skuId(), original.quantity());
         if (current == null || !encode(current.quote()).equals(payload)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "商品、价格或库存有变，请重新询价");
         }

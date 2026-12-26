@@ -16,12 +16,13 @@ public class ShoppingDecisionTools {
     private final UmsMemberCouponService coupons;
 
     private final CartProposalService pricing;
+    private final long memberId;
     private final java.util.List<CartProposalService.Quote> pending;
 
     @Tool(description = "Calculate a standalone SKU price with promotion and best owned eligible coupon. Set requestCart only for explicit add-to-cart intent. Never executes a cart write.")
     public CartProposalService.Quote quoteSku(long skuId, int quantity, boolean requestCart) {
         catalog.countCall();
-        var quote = pricing.quote(skuId, quantity);
+        var quote = pricing.quote(memberId, skuId, quantity);
         if (requestCart && quote != null && !pending.contains(quote)) pending.add(quote);
         return quote;
     }
@@ -38,6 +39,10 @@ public class ShoppingDecisionTools {
     @Tool(description = "Check available inventory by variant for a published mall product ID.")
     public List<Variant> checkStock(Long productId) {
         catalog.countCall();
+        return stock(catalog, skus, productId);
+    }
+
+    static List<Variant> stock(ShoppingCatalogTools catalog, PmsSkuStockMapper skus, Long productId) {
         if (catalog.lookup(productId) == null) return List.of();
         PmsSkuStockExample example = new PmsSkuStockExample();
         example.createCriteria().andProductIdEqualTo(productId);
@@ -51,6 +56,10 @@ public class ShoppingDecisionTools {
     @Tool(description = "List related campaign coupons for a product ID. Ownership and checkout eligibility are unknown.")
     public List<Offer> findProductCoupons(Long productId) {
         catalog.countCall();
+        return offers(catalog, coupons, productId);
+    }
+
+    static List<Offer> offers(ShoppingCatalogTools catalog, UmsMemberCouponService coupons, Long productId) {
         if (catalog.lookup(productId) == null) return List.of();
         return coupons.listByProduct(productId).stream().limit(10)
                 .map(coupon -> new Offer(coupon.getName(), coupon.getMinPoint(), coupon.getAmount()))

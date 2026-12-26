@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onShow, onUnload } from '@dcloudio/uni-app'
 import { http } from '@/utils/http'
 
 type Product = {
@@ -38,12 +38,63 @@ let accountGeneration = 0
 onShow(() => {
   const token = String(uni.getStorageSync('token') || '')
   if (token !== accountToken) {
+    // #ifdef H5
+    active?.abort()
+    // #endif
     accountToken = token
     accountGeneration += 1
     turns.value = []
     message.value = ''
   }
 })
+
+// #ifdef H5
+let active: AbortController | undefined
+onUnload(() => active?.abort())
+
+async function streamReply(question: string, turn: Turn, signal: AbortSignal): Promise<Reply> {
+  const response = await fetch(import.meta.env.VITE_API_BASE_URL + '/shopping-agent/chat/stream', {
+    method: 'POST',
+    signal,
+    headers: {
+      Authorization: accountToken,
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    },
+    body: JSON.stringify({ message: question }),
+  })
+  if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+    if (response.status === 401 || (await response.json().catch(() => null))?.code === 401) {
+      uni.navigateTo({ url: '/pages/public/login' })
+    }
+    throw new Error('Stream unavailable')
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) throw new Error('Incomplete stream')
+      buffer += decoder.decode(value, { stream: true })
+      const frames = buffer.split(/\r?\n\r?\n/)
+      buffer = frames.pop() ?? ''
+      for (const frame of frames) {
+        const lines = frame.split(/\r?\n/)
+        const event = lines.find(line => line.startsWith('event:'))?.slice(6).trim()
+        if (!event) continue
+        const data = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5)).join('\n')
+        if (event === 'delta') turn.reply += JSON.parse(data).text
+        if (event === 'done') return JSON.parse(data)
+        if (event === 'error') throw new Error('Agent failed')
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
+}
+// #endif
 
 async function send() {
   const question = message.value.trim()
@@ -55,19 +106,38 @@ async function send() {
 
   const generation = accountGeneration
   sending.value = true
+  turns.value.push({ message: question, reply: '', products: [] })
+  const turn = turns.value[turns.value.length - 1]!
+  // #ifdef H5
+  active = new AbortController()
+  const timeout = setTimeout(() => active?.abort(), 90000)
+  // #endif
   try {
-    const { data } = await http<Reply>({
+    let data: Reply
+    // #ifdef H5
+    data = await streamReply(question, turn, active.signal)
+    // #endif
+    // #ifndef H5
+    const response = await http<Reply>({
       url: '/shopping-agent/chat',
       method: 'POST',
       timeout: 90000,
       data: { message: question },
     })
+    data = response.data
+    // #endif
     if (generation !== accountGeneration) return
-    turns.value.push({ message: question, reply: data.answer, products: data.products, proposals: data.proposals })
+    turn.reply = data.answer
+    turn.products = data.products
+    turn.proposals = data.proposals
     if (message.value.trim() === question) message.value = ''
   } catch {
-    // The shared request handler shows the error. Keep the question for retry.
+    turn.reply += '\n回复中断，请重新发送。'
   } finally {
+    // #ifdef H5
+    clearTimeout(timeout)
+    active = undefined
+    // #endif
     sending.value = false
   }
 }
@@ -107,7 +177,7 @@ function openProduct(id: Product['id']) {
     </view>
     <view v-for="(turn, index) in turns" :key="index" class="turn">
       <text class="question">{{ turn.message }}</text>
-      <text class="answer">{{ turn.reply }}</text>
+      <text class="answer">{{ turn.reply || '正在查询…' }}</text>
       <view v-for="proposal in turn.proposals" :key="proposal.token" class="proposal">
         <text>{{ proposal.quote.name }} × {{ proposal.quote.quantity }}</text>
         <text>规格 {{ specifications(proposal.quote.specs) || proposal.quote.skuId }}</text>

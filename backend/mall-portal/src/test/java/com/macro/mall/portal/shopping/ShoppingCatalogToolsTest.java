@@ -52,6 +52,23 @@ class ShoppingCatalogToolsTest {
         assertThat(tools.getProduct(9L)).isNull();
     }
 
+    @Test
+    void graphChecksTotalAndClearsStaleCards() throws Exception {
+        CommonPage<ShoppingSearchClient.SearchHit> page = new CommonPage<>();
+        page.setList(List.of(new ShoppingSearchClient.SearchHit(1L), new ShoppingSearchClient.SearchHit(2L)));
+        when(search.search("耳机", 30)).thenReturn(CommonResult.success(page));
+        when(search.search("手机", 30)).thenReturn(CommonResult.success(page));
+        var phone = product(2, 1);
+        phone.setName("手机");
+        when(mapper.selectByExample(any())).thenReturn(List.of(product(1, 1), phone));
+        var graph = new ShoppingWorkflow(tools, search, mapper, null, Runnable::run);
+        var terms = List.of("耳机", "手机");
+        assertThat(graph.planBundle(terms, BigDecimal.valueOf(398)).status()).isEqualTo("OK");
+        assertThat(tools.products()).hasSize(2);
+        assertThat(graph.planBundle(terms, BigDecimal.valueOf(397)).status()).isEqualTo("OVER_BUDGET");
+        assertThat(tools.products()).isEmpty();
+    }
+
     private PmsProduct product(long id, int publishStatus) {
         PmsProduct product = new PmsProduct();
         product.setId(id);
